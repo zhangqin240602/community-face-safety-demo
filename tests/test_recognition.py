@@ -29,6 +29,14 @@ class RecognitionTests(unittest.TestCase):
         self.assertEqual(result["status"], "unknown")
         self.assertIsNone(result["resident"])
 
+    def test_mock_payload_works_even_when_real_models_are_available(self):
+        residents = [{"id": 1, "name": "演示居民A", "consent_status": "active", "template": recognition.mock_feature_from_seed("resident-a")}]
+        batch = recognition.process_mock_demo_payload(recognition.create_mock_demo_payload("resident-a"))
+        result = recognition.classify_face(batch["faces"][0], residents, "mock", recognition.MOCK_COSINE_THRESHOLD)
+        self.assertEqual(batch["mode"], "mock")
+        self.assertEqual(result["status"], "authorized")
+        self.assertEqual(result["resident"]["name"], "演示居民A")
+
 
 if __name__ == "__main__":
     unittest.main()
