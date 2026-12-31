@@ -250,7 +250,14 @@ def face_recognition_page(status: recognition.ModelStatus) -> None:
     save_original = st.checkbox("我明确点击保存本次原始图片（仅用于课程演示）", value=False)
     if not st.button("开始识别", type="primary"):
         return
-    batch = recognition.process_image_bytes(image_bytes, status)
+    # Mock payloads are intentionally routed through the deterministic mock
+    # feature path even when the real YuNet/SFace models are available. This
+    # keeps the demo sample usable without pretending it is a real photograph.
+    batch = (
+        recognition.process_mock_demo_payload(image_bytes)
+        if input_type == "mock_demo"
+        else recognition.process_image_bytes(image_bytes, status)
+    )
     residents = database.get_residents(active_only=True)
     if not batch["faces"]:
         results = [{"status": "unconfirmed", "resident": None, "similarity": None, "mode": batch["mode"], "reason": batch.get("message", "未检测到人脸"), "quality": 0.0}]

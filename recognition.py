@@ -164,6 +164,21 @@ def create_mock_demo_payload(seed: str) -> bytes:
     return b"MOCK_DEMO:" + seed.encode("utf-8")
 
 
+def process_mock_demo_payload(image_bytes: bytes) -> dict[str, Any]:
+    """Process the explicit mock payload without invoking OpenCV models."""
+
+    started = time.perf_counter()
+    feature = _mock_feature_from_bytes(image_bytes)
+    return {
+        "mode": "mock",
+        "faces": [{"feature": feature, "bbox": [0, 0, 0, 0], "quality": 0.92}],
+        "processing_ms": _elapsed_ms(started),
+        "width": 0,
+        "height": 0,
+        "message": "当前为模拟模式。该结果不代表真实人脸识别性能。",
+    }
+
+
 def _decode_image(image_bytes: bytes):
     if cv2 is None or np is None:
         return None
