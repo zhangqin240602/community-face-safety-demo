@@ -416,12 +416,13 @@ def settings_page(status: recognition.ModelStatus) -> None:
 
 def fairness_page() -> None:
     st.title("公平性测试")
-    st.caption("系统不会从人脸图像自动推断年龄、性别、种族或其他敏感属性。这里只使用测试数据中已授权提供的分组标签。")
+    st.caption("系统不会从人脸图像自动推断年龄、性别、种族或其他敏感属性。这里只使用测试数据中已授权提供的分组标签，并用同一个识别阈值比较各组表现。")
     if not auth.can(_user(), "fairness"):
         st.warning("当前角色没有公平性测试权限。")
         return
     with st.form("fairness_case_form"):
-        group = st.text_input("已授权分组标签", placeholder="例如：60+，标签应来自测试数据")
+        group_type = st.selectbox("分组类型", ["年龄", "性别", "种族/族裔", "其他已授权标签"])
+        group = st.text_input("已授权分组值", placeholder="例如：18-35，值应来自已授权测试数据")
         expected = st.selectbox("真实标签", ["authorized", "unknown"])
         predicted = st.selectbox("系统预测标签", ["authorized", "unknown", "unconfirmed"])
         score_text = st.text_input("相似度分数，可选", placeholder="例如 0.412")
@@ -435,10 +436,13 @@ def fairness_page() -> None:
         if not group.strip():
             st.error("请填写已授权分组标签。")
         else:
-            database.add_fairness_case(group, expected, predicted, score)
-            _audit("add_fairness_case", "fairness_case", detail=f"分组={group}")
+            group_key = f"{group_type}:{group.strip()}"
+            database.add_fairness_case(group_key, expected, predicted, score)
+            _audit("add_fairness_case", "fairness_case", detail=f"分组={group_key}")
             st.success("测试样本已保存。")
-    csv_upload = st.file_uploader("导入授权测试 CSV", type=["csv"], help="列名至少包括 group、expected、predicted，可选 score。")
+    template = "group_type,group,expected,predicted,score\n年龄,18-35,authorized,authorized,0.91\n性别,组A,unknown,unknown,0.22\n种族/族裔,组B,authorized,authorized,0.88\n"
+    st.download_button("下载公平性测试 CSV 模板", data=template.encode("utf-8-sig"), file_name="fairness_template.csv", mime="text/csv")
+    csv_upload = st.file_uploader("导入授权测试 CSV", type=["csv"], help="列名至少包括 group、expected、predicted，可选 group_type、score。分组标签必须来自已授权测试数据。")
     if csv_upload is not None and st.button("导入 CSV 测试样本"):
         text = csv_upload.getvalue().decode("utf-8-sig")
         reader = csv.DictReader(io.StringIO(text))
@@ -447,7 +451,9 @@ def fairness_page() -> None:
             if not row.get("group") or not row.get("expected") or not row.get("predicted"):
                 continue
             score = float(row["score"]) if row.get("score") else None
-            database.add_fairness_case(row["group"], row["expected"], row["predicted"], score, source="csv")
+            group_type = (row.get("group_type") or "已授权标签").strip()
+            group_key = f"{group_type}:{row['group'].strip()}"
+            database.add_fairness_case(group_key, row["expected"], row["predicted"], score, source="csv")
             added += 1
         _audit("import_fairness_csv", "fairness_case", detail=f"导入样本={added}")
         st.success(f"已导入 {added} 条样本。")
@@ -457,9 +463,20 @@ def fairness_page() -> None:
         return
     metrics = _fairness_metrics(cases)
     st.subheader("分组指标")
-    st.dataframe(metrics, use_container_width=True, hide_index=True)
+    display_metrics = [{key: value for key, value in row.items() if not key.startswith("_")} for row in metrics]
+    st.dataframe(display_metrics, use_container_width=True, hide_index=True)
     if any(row["样本数"] < 30 for row in metrics):
         st.warning("至少一个测试组样本少于 30。当前结论不可靠，只能作为探索性结果。")
+    if len(metrics) >= 2:
+        accuracy_gap = max(row["_准确率"] for row in metrics) - min(row["_准确率"] for row in metrics)
+        far_gap = max(row["FAR"] for row in metrics) - min(row["FAR"] for row in metrics)
+        frr_gap = max(row["FRR"] for row in metrics) - min(row["FRR"] for row in metrics)
+        st.write(f"组间准确率差异：{accuracy_gap:.1%} · FAR 差异：{far_gap:.1%} · FRR 差异：{frr_gap:.1%}")
+        enough_samples = all(row["样本数"] >= 30 for row in metrics)
+        if enough_samples and max(accuracy_gap, far_gap, frr_gap) <= 0.05:
+            st.success("满足课程演示门槛：各组样本数不少于 30，且准确率/FAR/FRR 组间差异不超过 5 个百分点。该结果仍需要独立测试和人工复核。")
+        else:
+            st.warning("未达到课程演示门槛，不能宣称不同分组具有同等识别精度。应补充代表性测试数据或调整模型后重新评估。")
     max_far = max(row["FAR"] for row in metrics) if metrics else 0
     max_frr = max(row["FRR"] for row in metrics) if metrics else 0
     st.metric("最大 FAR", f"{max_far:.1%}")
@@ -484,6 +501,7 @@ def _fairness_metrics(cases: list[dict[str, Any]]) -> list[dict[str, Any]]:
             "分组": group,
             "样本数": len(rows),
             "准确率": f"{correct / len(rows):.1%}" if rows else "—",
+            "_准确率": correct / len(rows) if rows else 0.0,
             "FAR": false_accepts / len(unknown) if unknown else 0.0,
             "FRR": false_rejects / len(authorized) if authorized else 0.0,
         })
