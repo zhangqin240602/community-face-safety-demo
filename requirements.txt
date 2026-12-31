@@ -1,0 +1,7 @@
+# Python 3.11 is recommended for this course project.
+streamlit>=1.36,<2
+opencv-contrib-python>=4.8
+numpy>=1.26
+Pillow>=10
+python-dotenv>=1.0
+pytest>=8

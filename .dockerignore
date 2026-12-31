@@ -1,0 +1,13 @@
+.git
+.gitignore
+.venv
+.venv311
+.streamlit_venv
+__pycache__
+*.pyc
+.pytest_cache
+data/*.db
+data/saved_images
+cloudflared.exe
+docs
+static
