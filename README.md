@@ -28,6 +28,14 @@ streamlit run app.py
 
 浏览器打开 Streamlit 输出的本地地址，通常是 `http://localhost:8501`。
 
+## 当前云端访问地址
+
+本项目已经部署到 Streamlit Community Cloud，稳定访问地址是：
+
+`https://community-face-safety-demo.streamlit.app/`
+
+云端实例会在服务器本地运行 OpenCV 检测和特征比对，不调用云端人脸识别 API。免费实例休眠后第一次打开可能需要等待几十秒唤醒。
+
 ## 让其他设备通过公网访问
 
 ### 课程演示的临时公网链接
